@@ -21,6 +21,7 @@ version = '0.64'
 title_text = "K40 Whisperer V"+version
 
 import sys
+import copy
 from math import *
 from egv import egv
 from nano_library import K40_CLASS
@@ -685,12 +686,28 @@ class Application(Frame):
         self.Entry_BoxGap    = Entry()
         self.Entry_ContAngle = Entry()
 
+        # Right-side Layer/Object Panel - Increased width for better visibility
+        self.Layer_Frame = Frame(self.master, bd=1, relief=SUNKEN)
+        self.Layer_Label = Label(self.Layer_Frame, text="Layers", font=("Helvetica", 12, "bold"))
+        self.Layer_Canvas = Canvas(self.Layer_Frame, width=250)  # Match panel width
+        self.Layer_Scrollbar = Scrollbar(self.Layer_Frame, orient="vertical", command=self.Layer_Canvas.yview)
+        self.Layer_Inner_Frame = Frame(self.Layer_Canvas)
+        
+        self.Layer_Inner_Frame.bind(
+            "<Configure>",
+            lambda e: self.Layer_Canvas.configure(
+                scrollregion=self.Layer_Canvas.bbox("all")
+            )
+        )
+        self.Layer_Canvas.create_window((0, 0), window=self.Layer_Inner_Frame, anchor="nw")
+        self.Layer_Canvas.configure(yscrollcommand=self.Layer_Scrollbar.set)
+        
+        self.Layer_Label.pack(side="top", fill="x")
+        self.Layer_Scrollbar.pack(side="right", fill="y")
+        self.Layer_Canvas.pack(side="left", fill="both", expand=True)
+
         # Make Menu Bar
         self.menuBar = Menu(self.master, relief = "raised", bd=2)
-
-        
-
-
         top_File = Menu(self.menuBar, tearoff=0)
         top_File.add("command", label = "Save Settings File", command = self.menu_File_Save)
         top_File.add("command", label = "Read Settings File", command = self.menu_File_Open_Settings_File)
@@ -768,6 +785,7 @@ class Application(Frame):
         top_Settings = Menu(self.menuBar, tearoff=0)
         top_Settings.add("command", label = "General Settings <F2>", command = self.GEN_Settings_Window)
         top_Settings.add("command", label = "Raster Settings <F3>",  command = self.RASTER_Settings_Window)
+
         top_Settings.add("command", label = "Rotary Settings <F4>",  command = self.ROTARY_Settings_Window)
         top_Settings.add_separator()
         top_Settings.add_checkbutton(label = "Advanced Settings <F6>", variable=self.advanced ,command= self.menu_View_Refresh)
@@ -1963,6 +1981,7 @@ class Application(Frame):
         else:
             self.input_dpi = 1000.0
         svg_reader =  SVG_READER()
+        self.svg_reader = svg_reader  # Save instance for layer UI
         svg_reader.image_dpi = self.input_dpi
         svg_reader.set_inkscape_path(self.inkscape_path.get())
         svg_reader.timout = int(float( self.ink_timeout.get())*60.0) 
@@ -2003,6 +2022,10 @@ class Application(Frame):
                 if dialog_pxpi != None and dialog_viewbox != None:
                     svg_reader.set_size(dialog_pxpi,dialog_viewbox)
                 svg_reader.make_paths(txt2paths=True)
+                self.svg_reader = svg_reader
+                print(f"Inkscape Path: {self.svg_reader.inkscape_exe}")
+
+
                 
         except Exception as e:
             msg1 = "SVG Error: "
@@ -2023,6 +2046,30 @@ class Application(Frame):
 
         self.Design_bounds = (xmin,xmax,ymin,ymax)
             
+        ##########################
+        ###   Store Layer Data ###
+        ##########################
+        self.svg_reader_instance = svg_reader
+        self.all_vector_lines = copy.deepcopy(svg_reader.lines)
+        
+        # Extract layers from SVG
+        self.svg_layers = []
+        try:
+            for node in svg_reader.document.getroot().xpath('//svg:g', namespaces=inkex.NSS):
+                if node.get(inkex.addNS('groupmode', 'inkscape')) == 'layer':
+                    layer_name = node.get(inkex.addNS('label', 'inkscape'))
+                    if layer_name:
+                        self.svg_layers.append(layer_name.replace(' ', '_'))
+        except:
+            pass
+            
+        # Initialize Layer Map
+        self.layer_map = {}
+        for layer in self.svg_layers:
+            self.layer_map[layer] = "Default"
+            
+        self.Update_Layer_UI()
+
         ##########################
         ###   Create ECOORDS   ###
         ##########################
@@ -2053,6 +2100,8 @@ class Application(Frame):
             line3 = "K40 Whisperer will attempt to use all of the vector data.  "
             line4 = "Please verify that the vector data is not outside of your lasers working area before engraving."
             message_box("Warning", line1+line2+line3+line4)
+        
+        self.menu_View_Refresh()
 
 
     #####################################################################
@@ -3978,7 +4027,7 @@ class Application(Frame):
                 Yloc=Yloc+33
 
                 self.Open_Button.place (x=12, y=Yloc, width=100, height=40)
-                self.Reload_Button.place(x=12+100, y=Yloc, width=100, height=40)                
+                self.Reload_Button.place(x=12+100, y=Yloc, width=100, height=40)
                 if h>=560:
                     Yloc=Yloc+50
                     self.separator1.place(x=x_label_L, y=Yloc,width=w_label+75+40, height=2)
@@ -4125,171 +4174,67 @@ class Application(Frame):
                     Yloc=Yloc-30
                     self.Grun_Button.place  (x=12, y=Yloc, width=100*2, height=23)
                     
-                if h>=560:
-                    Yloc=Yloc-15
-                    self.separator2.place(x=x_label_L, y=Yloc,width=w_label+75+40, height=2)
-                else:
-                    self.separator2.place_forget()
-                    
-                # End Left Column #
-
-                if self.advanced.get():
-                   
-                    self.PreviewCanvas.configure( width = self.w-240-wadv, height = self.h-50 )
-                    self.PreviewCanvas_frame.place(x=220+wadv, y=10)
-                    self.separator_vert.place(x=220, y=10,width=2, height=self.h-50)
-
-                    adv_Yloc=25-10 #15
-                    self.Label_Advanced_column.place(x=Xadvanced, y=adv_Yloc, width=wadv_use, height=21)
-                    adv_Yloc=adv_Yloc+25
-                    self.separator_adv.place(x=Xadvanced, y=adv_Yloc,width=wadv_use, height=2)
-
                     if h>=560:
-                        adv_Yloc=adv_Yloc+25-20 #15
-                        self.Label_Halftone_adv.place(x=Xadvanced, y=adv_Yloc, width=w_label_adv, height=21)
-                        self.Checkbutton_Halftone_adv.place(x=Xadvanced+w_label_adv+2, y=adv_Yloc, width=25, height=23)
-                    
-                        adv_Yloc=adv_Yloc+25
-                        self.Label_Negate_adv.place(x=Xadvanced, y=adv_Yloc, width=w_label_adv, height=21)
-                        self.Checkbutton_Negate_adv.place(x=Xadvanced+w_label_adv+2, y=adv_Yloc, width=25, height=23)
-
-                        adv_Yloc=adv_Yloc+25
-                        self.separator_adv2.place(x=Xadvanced, y=adv_Yloc,width=wadv_use, height=2)
-                    
-                        adv_Yloc=adv_Yloc+25-20
-                        self.Label_Mirror_adv.place(x=Xadvanced, y=adv_Yloc, width=w_label_adv, height=21)
-                        self.Checkbutton_Mirror_adv.place(x=Xadvanced+w_label_adv+2, y=adv_Yloc, width=25, height=23)
-
-                        adv_Yloc=adv_Yloc+25
-                        self.Label_Rotate_adv.place(x=Xadvanced, y=adv_Yloc, width=w_label_adv, height=21)
-                        self.Checkbutton_Rotate_adv.place(x=Xadvanced+w_label_adv+2, y=adv_Yloc, width=25, height=23)
-
-                        adv_Yloc=adv_Yloc+25
-                        self.Label_inputCSYS_adv.place(x=Xadvanced, y=adv_Yloc, width=w_label_adv, height=21)
-                        self.Checkbutton_inputCSYS_adv.place(x=Xadvanced+w_label_adv+2, y=adv_Yloc, width=25, height=23)
-                    
-                        adv_Yloc=adv_Yloc+25
-                        self.separator_adv3.place(x=Xadvanced, y=adv_Yloc,width=wadv_use, height=2)
-
-                        adv_Yloc=adv_Yloc+25-20
-                        self.Label_Inside_First_adv.place(x=Xadvanced, y=adv_Yloc, width=w_label_adv, height=21)
-                        self.Checkbutton_Inside_First_adv.place(x=Xadvanced+w_label_adv+2, y=adv_Yloc, width=25, height=23)
-                    
-                        adv_Yloc=adv_Yloc+25
-                        self.Label_Rotary_Enable_adv.place(x=Xadvanced, y=adv_Yloc, width=w_label_adv, height=21)
-                        self.Checkbutton_Rotary_Enable_adv.place(x=Xadvanced+w_label_adv+2, y=adv_Yloc, width=25, height=23)
+                        Yloc=Yloc-15
+                        self.separator2.place(x=x_label_L, y=Yloc,width=w_label+75+40, height=2)
                     else:
-                        #self.Label_Advanced_column.place_forget()
-                        #self.separator_adv.place_forget()
-                        self.Label_Halftone_adv.place_forget()
-                        self.Checkbutton_Halftone_adv.place_forget()
-                        self.Label_Negate_adv.place_forget()
-                        self.Checkbutton_Negate_adv.place_forget()
-                        self.separator_adv2.place_forget()
-                        self.Label_Mirror_adv.place_forget()
-                        self.Checkbutton_Mirror_adv.place_forget()
-                        self.Label_Rotate_adv.place_forget()
-                        self.Checkbutton_Rotate_adv.place_forget()
-                        self.Label_inputCSYS_adv.place_forget()
-                        self.Checkbutton_inputCSYS_adv.place_forget()
-                        self.separator_adv3.place_forget()
-                        self.Label_Inside_First_adv.place_forget()
-                        self.Checkbutton_Inside_First_adv.place_forget()
-                        self.Label_Rotary_Enable_adv.place_forget()
-                        self.Checkbutton_Rotary_Enable_adv.place_forget()
+                        self.separator2.place_forget()
 
-                    adv_Yloc = BUinit
-                    self.Hide_Adv_Button.place (x=Xadvanced, y=adv_Yloc, width=wadv_use, height=30)
+                # Canvas and Layer Frame Placement
+                self.PreviewCanvas.configure( width = self.w-240-200, height = self.h-50 )
+                self.PreviewCanvas_frame.place(x=Xvert_sep, y=10)
+                self.separator_vert.place_forget()
+                
+                Layer_X = self.w - 260  # 250px width + 10px margin
+                self.Layer_Frame.place(x=Layer_X, y=10, width=250, height=self.h-20)
 
-                    if self.RengData.image != None:
-                        self.Label_inputCSYS_adv.configure(state="disabled")
-                        self.Checkbutton_inputCSYS_adv.place_forget()              
-                    else:
-                        self.Label_inputCSYS_adv.configure(state="normal")
-                        
-                    if self.GcodeData.ecoords == []:
-                        #adv_Yloc = adv_Yloc-40
-                        self.Label_Vcut_passes.place(x=Xadvanced, y=Y_Vcut, width=w_label_adv, height=21)
-                        self.Entry_Vcut_passes.place(x=Xadvanced+w_label_adv+2, y=Y_Vcut, width=w_entry, height=23)
+            else:
+                self.PreviewCanvas_frame.place_forget()
+                self.separator_vert.place_forget()
+                self.Label_Advanced_column.place_forget()
+                self.separator_adv.place_forget() 
+                self.Label_Halftone_adv.place_forget()
+                self.Checkbutton_Halftone_adv.place_forget()
+                self.Label_Negate_adv.place_forget()
+                self.Checkbutton_Negate_adv.place_forget()
+                self.separator_adv2.place_forget()
+                self.Label_Mirror_adv.place_forget()
+                self.Checkbutton_Mirror_adv.place_forget()
+                self.Label_Rotate_adv.place_forget()
+                self.Checkbutton_Rotate_adv.place_forget()
+                self.Label_inputCSYS_adv.place_forget()
+                self.Checkbutton_inputCSYS_adv.place_forget()
+                self.separator_adv3.place_forget()
+                self.Label_Inside_First_adv.place_forget()
+                self.Checkbutton_Inside_First_adv.place_forget()
 
-                        #adv_Yloc=adv_Yloc-30
-                        self.Label_Veng_passes.place(x=Xadvanced, y=Y_Veng, width=w_label_adv, height=21)
-                        self.Entry_Veng_passes.place(x=Xadvanced+w_label_adv+2, y=Y_Veng, width=w_entry, height=23)
+                self.Label_Rotary_Enable_adv.place_forget()
+                self.Checkbutton_Rotary_Enable_adv.place_forget()
 
-                        #adv_Yloc=adv_Yloc-30
-                        self.Label_Reng_passes.place(x=Xadvanced, y=Y_Reng, width=w_label_adv, height=21)
-                        self.Entry_Reng_passes.place(x=Xadvanced+w_label_adv+2, y=Y_Reng, width=w_entry, height=23)
-                        self.Label_Gcde_passes.place_forget()
-                        self.Entry_Gcde_passes.place_forget()
-                        adv_Yloc = Y_Reng
-
-                       ####
-                        adv_Yloc=adv_Yloc-15
-                        self.separator_comb.place(x=Xadvanced-1, y=adv_Yloc, width=wadv_use, height=2)
-
-                        adv_Yloc=adv_Yloc-25
-                        self.Label_Comb_Vector_adv.place(x=Xadvanced, y=adv_Yloc, width=w_label_adv, height=21)
-                        self.Checkbutton_Comb_Vector_adv.place(x=Xadvanced+w_label_adv+2, y=adv_Yloc, width=25, height=23)
-                        
-                        adv_Yloc=adv_Yloc-25
-                        self.Label_Comb_Engrave_adv.place(x=Xadvanced, y=adv_Yloc, width=w_label_adv, height=21)
-                        self.Checkbutton_Comb_Engrave_adv.place(x=Xadvanced+w_label_adv+2, y=adv_Yloc, width=25, height=23)
-                        ####
-                        
-                    else:
-                        adv_Yloc=adv_Yloc-40
-                        self.Label_Gcde_passes.place(x=Xadvanced, y=adv_Yloc, width=w_label_adv, height=21)
-                        self.Entry_Gcde_passes.place(x=Xadvanced+w_label_adv+2, y=adv_Yloc, width=w_entry, height=23)
-                        self.Label_Vcut_passes.place_forget()
-                        self.Entry_Vcut_passes.place_forget()
-                        self.Label_Veng_passes.place_forget()
-                        self.Entry_Veng_passes.place_forget()
-                        self.Label_Reng_passes.place_forget()
-                        self.Entry_Reng_passes.place_forget()
-
-                else:
-                    self.PreviewCanvas_frame.place_forget()
-                    self.separator_vert.place_forget()
-                    self.Label_Advanced_column.place_forget()
-                    self.separator_adv.place_forget() 
-                    self.Label_Halftone_adv.place_forget()
-                    self.Checkbutton_Halftone_adv.place_forget()
-                    self.Label_Negate_adv.place_forget()
-                    self.Checkbutton_Negate_adv.place_forget()
-                    self.separator_adv2.place_forget()
-                    self.Label_Mirror_adv.place_forget()
-                    self.Checkbutton_Mirror_adv.place_forget()
-                    self.Label_Rotate_adv.place_forget()
-                    self.Checkbutton_Rotate_adv.place_forget()
-                    self.Label_inputCSYS_adv.place_forget()
-                    self.Checkbutton_inputCSYS_adv.place_forget()
-                    self.separator_adv3.place_forget()
-                    self.Label_Inside_First_adv.place_forget()
-                    self.Checkbutton_Inside_First_adv.place_forget()
-
-                    self.Label_Rotary_Enable_adv.place_forget()
-                    self.Checkbutton_Rotary_Enable_adv.place_forget()
-
-                    self.separator_comb.place_forget()
-                    self.Label_Comb_Engrave_adv.place_forget()
-                    self.Checkbutton_Comb_Engrave_adv.place_forget()
-                    self.Label_Comb_Vector_adv.place_forget()
-                    self.Checkbutton_Comb_Vector_adv.place_forget()
+                self.separator_comb.place_forget()
+                self.Label_Comb_Engrave_adv.place_forget()
+                self.Checkbutton_Comb_Engrave_adv.place_forget()
+                self.Label_Comb_Vector_adv.place_forget()
+                self.Checkbutton_Comb_Vector_adv.place_forget()
 
 
-                    self.Entry_Vcut_passes.place_forget()
-                    self.Label_Vcut_passes.place_forget()
-                    self.Entry_Veng_passes.place_forget()
-                    self.Label_Veng_passes.place_forget()
-                    self.Entry_Reng_passes.place_forget()
-                    self.Label_Reng_passes.place_forget()
-                    self.Label_Gcde_passes.place_forget()
-                    self.Entry_Gcde_passes.place_forget()
-                    self.Hide_Adv_Button.place_forget()
-                    
-                    self.PreviewCanvas.configure( width = self.w-240, height = self.h-50 )
-                    self.PreviewCanvas_frame.place(x=Xvert_sep, y=10)
-                    self.separator_vert.place_forget()
+                self.Entry_Vcut_passes.place_forget()
+                self.Label_Vcut_passes.place_forget()
+                self.Entry_Veng_passes.place_forget()
+                self.Label_Veng_passes.place_forget()
+                self.Entry_Reng_passes.place_forget()
+                self.Label_Reng_passes.place_forget()
+                self.Label_Gcde_passes.place_forget()
+                self.Entry_Gcde_passes.place_forget()
+                self.Hide_Adv_Button.place_forget()
+                
+                self.PreviewCanvas.configure( width = self.w-240-200, height = self.h-50 )
+                self.PreviewCanvas_frame.place(x=Xvert_sep, y=10)
+                self.separator_vert.place_forget()
+                
+                # Place Layer Frame
+                Layer_X = self.w - 260  # 250px width + 10px margin
+                self.Layer_Frame.place(x=Layer_X, y=10, width=250, height=self.h-20)
 
                 self.Set_Input_States()
                 
@@ -4461,6 +4406,7 @@ class Application(Frame):
                         if self.negate.get():
                             plot_im = ImageOps.invert(plot_im)
 
+
                         if self.halftone.get() == False:
                             plot_im = plot_im.point(lambda x: 0 if x<128 else 255, '1')
                             plot_im = plot_im.convert("L")
@@ -4474,14 +4420,13 @@ class Application(Frame):
                             nw=int(self.SCALE*self.him)
                             
                         try:
-                            self.UI_image = ImageTk.PhotoImage(plot_im.resize((nw,nh), Image.ANTIALIAS))
+                            self.UI_image = ImageTk.PhotoImage(plot_im.resize((nw,nh), Image.LANCZOS))
                         except:
                             debug_message("Imaging_Free Used.")
-                            self.UI_image = self.Imaging_Free(plot_im.resize((nw,nh), Image.ANTIALIAS))
+                            self.UI_image = self.Imaging_Free(plot_im.resize((nw,nh), Image.LANCZOS))
                 except:
                     self.SCALE = 1
                     debug_message(traceback.format_exc())
-                    
                 self.Plot_Raster(self.laserX+.001, self.laserY-.001, x_lft,y_top,self.PlotScale,im=self.UI_image)
         else:
             self.UI_image = None
@@ -4995,7 +4940,476 @@ class Application(Frame):
         self.GEN_Close.place(x=Xbut, y=Ybut, width=130, height=30, anchor="center")
         self.GEN_Close.bind("<ButtonRelease-1>", self.Close_Current_Window_Click)
 
-        self.Set_Input_States_BATCH()
+
+        
+        # window.destroy() # Keep open
+
+    def Update_Object_UI(self):
+        """Display SVG objects in tree structure: layers -> objects."""
+        from tkinter import ttk
+        
+        # Clear existing widgets
+        for widget in self.Layer_Inner_Frame.winfo_children():
+            widget.destroy()
+
+        if not hasattr(self, 'svg_reader') or not hasattr(self.svg_reader, 'svg_objects'):
+            return
+        
+        # Use all objects
+        graphic_objects = self.svg_reader.svg_objects
+
+        self.object_vis_vars = {}
+        self.layer_vis_vars = {}  # Track layer visibility
+        
+        # Button row for Check All / Uncheck All (in a frame)
+        row_start = 0
+        btn_frame = Frame(self.Layer_Inner_Frame)
+        btn_frame.grid(row=row_start, column=0, columnspan=2, pady=3, sticky="w")
+        Button(btn_frame, text="Check All", command=self.Check_All_Objects).pack(side=LEFT, padx=2)
+        Button(btn_frame, text="Uncheck All", command=self.Uncheck_All_Objects).pack(side=LEFT, padx=2)
+        
+        # Create Treeview
+        tree_frame = Frame(self.Layer_Inner_Frame)
+        tree_frame.grid(row=row_start+1, column=0, columnspan=2, sticky="nsew", padx=5, pady=5)
+        
+        # Configure grid weights for resizing
+        self.Layer_Inner_Frame.grid_rowconfigure(row_start+1, weight=1)  # Tree expands vertically
+        self.Layer_Inner_Frame.grid_columnconfigure(0, weight=1)
+        
+        # Scrollbar for tree
+        tree_scroll = Scrollbar(tree_frame)
+        tree_scroll.pack(side=RIGHT, fill=Y)
+        
+        # Create tree with checkboxes column
+        self.object_tree = ttk.Treeview(tree_frame, yscrollcommand=tree_scroll.set, 
+                                       columns=('visibility',), show='tree', height=15)
+        self.object_tree.pack(side=LEFT, fill=BOTH, expand=True)
+        tree_scroll.config(command=self.object_tree.yview)
+        
+        # Bind click event for checkbox toggle
+        self.object_tree.bind('<Button-1>', self.on_tree_click)
+        
+        # Group objects by layer
+        layers = {}
+        for obj in graphic_objects:
+            layer = obj['layer']
+            if layer not in layers:
+                layers[layer] = []
+            layers[layer].append(obj)
+        
+        # Add layers and objects to tree
+        for layer_name in sorted(layers.keys()):
+            # Add layer as parent node with checkbox
+            layer_var = BooleanVar(value=True)
+            self.layer_vis_vars[layer_name] = layer_var
+            layer_id = self.object_tree.insert('', 'end', text=f"☑ 📁 {layer_name}", tags=('layer', layer_name))
+            
+            # Add objects under layer
+            for obj in layers[layer_name]:
+                obj_name = self.svg_reader.generate_object_name(obj)
+                # Create checkbox indicator (☑ = checked, ☐ = unchecked)
+                var = BooleanVar(value=True)
+                self.object_vis_vars[obj['id']] = var
+                
+                item_id = self.object_tree.insert(layer_id, 'end', 
+                                                 text=f"  ☑ {obj_name}",
+                                                 tags=(obj['id'],))
+                # Note: obj_id is stored in tags, not as a column value
+        
+        # Expand all layers by default
+        for item in self.object_tree.get_children():
+            self.object_tree.item(item, open=True)
+        
+        # Add action buttons for selected objects
+        btn_row = row_start + 2
+        action_frame = Frame(self.Layer_Inner_Frame)
+        action_frame.grid(row=btn_row, column=0, columnspan=2, pady=5, sticky="ew")
+        
+        Button(action_frame, text="Engrave", command=self.Engrave_Selected_Objects).pack(side=TOP, pady=2, fill=X, padx=5)
+        Button(action_frame, text="Cut", command=self.Cut_Selected_Objects).pack(side=TOP, pady=2, fill=X, padx=5)
+        
+        # Update scroll region
+        self.Layer_Inner_Frame.update_idletasks()
+        self.Layer_Canvas.configure(scrollregion=self.Layer_Canvas.bbox("all"))
+    
+    def on_tree_click(self, event):
+        """Handle tree item click to toggle checkboxes."""
+        tree = self.object_tree
+        region = tree.identify("region", event.x, event.y)
+        if region == "tree":
+            item = tree.identify_row(event.y)
+            if item:
+                tags = tree.item(item, 'tags')
+                
+                # Check if it's a layer
+                if tags and tags[0] == 'layer':
+                    layer_name = tags[1] if len(tags) > 1 else None
+                    if layer_name and layer_name in self.layer_vis_vars:
+                        # Toggle layer checkbox
+                        var = self.layer_vis_vars[layer_name]
+                        new_val = not var.get()
+                        var.set(new_val)
+                        
+                        # Update layer text
+                        current_text = tree.item(item, 'text')
+                        layer_display = current_text.replace('☑', '').replace('☐', '').strip()
+                        checkbox = '☑' if new_val else '☐'
+                        tree.item(item, text=f"{checkbox} {layer_display}")
+                        
+                        # Toggle all children
+                        for child in tree.get_children(item):
+                            child_tags = tree.item(child, 'tags')
+                            if child_tags:
+                                obj_id = child_tags[0]
+                                if obj_id in self.object_vis_vars:
+                                    self.object_vis_vars[obj_id].set(new_val)
+                                    child_text = tree.item(child, 'text')
+                                    obj_name = child_text.replace('☑', '').replace('☐', '').strip()
+                                    tree.item(child, text=f"  {checkbox} {obj_name}")
+                        
+                        # Refresh display
+                        self.Refresh_With_Selected_Objects()
+                        return 'break'
+                
+                # Check if it's an object (not a layer)
+                elif tags and tags[0] != 'layer':
+                    obj_id = tags[0]
+                    if obj_id in self.object_vis_vars:
+                        # Toggle checkbox
+                        var = self.object_vis_vars[obj_id]
+                        new_val = not var.get()
+                        var.set(new_val)
+                        
+                        # Update tree item text
+                        current_text = tree.item(item, 'text')
+                        obj_name = current_text.replace('☑', '').replace('☐', '').strip()
+                        checkbox = '☑' if new_val else '☐'
+                        tree.item(item, text=f"  {checkbox} {obj_name}")
+                        
+                        # Refresh display
+                        self.Refresh_With_Selected_Objects()
+                        
+                        # Return 'break' to prevent default selection behavior
+                        return 'break'
+    
+    def Check_All_Objects(self):
+        """Check all object visibility checkboxes."""
+        for var in self.object_vis_vars.values():
+            var.set(True)
+        # Update all tree items to show checked
+        if hasattr(self, 'object_tree'):
+            for item in self.object_tree.get_children():
+                for child in self.object_tree.get_children(item):
+                    current_text = self.object_tree.item(child, 'text')
+                    obj_name = current_text.replace('☑', '').replace('☐', '').strip()
+                    self.object_tree.item(child, text=f"  ☑ {obj_name}")
+        self.Refresh_With_Selected_Objects()
+    
+    def Uncheck_All_Objects(self):
+        """Uncheck all object visibility checkboxes."""
+        for var in self.object_vis_vars.values():
+            var.set(False)
+        # Update all tree items to show unchecked
+        if hasattr(self, 'object_tree'):
+            for item in self.object_tree.get_children():
+                for child in self.object_tree.get_children(item):
+                    current_text = self.object_tree.item(child, 'text')
+                    obj_name = current_text.replace('☑', '').replace('☐', '').strip()
+                    self.object_tree.item(child, text=f"  ☐ {obj_name}")
+        self.Refresh_With_Selected_Objects()
+    
+    def Refresh_With_Selected_Objects(self):
+        """Refresh display showing only checked objects."""
+        if not hasattr(self, 'svg_reader') or not hasattr(self, 'object_vis_vars'):
+            return
+        
+        # Get list of visible object IDs
+        visible_ids = [obj_id for obj_id, var in self.object_vis_vars.items() if var.get()]
+        
+        # Filter vector data (VcutData/VengData) based on visible objects
+        if hasattr(self, 'svg_reader') and hasattr(self.svg_reader, 'svg_objects'):
+            # Get which objects are visible
+            visible_obj_set = set(visible_ids)
+            
+            # Rebuild vector data with only visible objects
+            cut_lines = []
+            eng_lines = []
+            
+            # Go through all lines and check if their path_id is visible
+            for line in self.svg_reader.lines:
+                # line format: [x1, y1, x2, y2, rgb, path_id, layer]
+                if len(line) >= 7:
+                    path_id = line[5]
+                    if path_id in visible_obj_set:
+                        # Check if it's cut or engrave based on object type
+                        obj = next((o for o in self.svg_reader.svg_objects if o['id'] == path_id), None)
+                        if obj:
+                            if obj['type'] == 'cut':
+                                cut_lines.append(line[:4])  # [x1, y1, x2, y2]
+                            elif obj['type'] == 'engrave':
+                                eng_lines.append(line[:4])
+            
+            # Update VcutData and VengData
+            self.VcutData.make_ecoords(cut_lines, scale=1/25.4)
+            self.VengData.make_ecoords(eng_lines, scale=1/25.4)
+        
+        # Regenerate raster image with only visible objects
+        try:
+            self.svg_reader.Make_PNG_Selective(visible_ids)
+            self.RengData.set_image(self.svg_reader.raster_PIL)
+            
+            if self.RengData.image != None:
+                self.wim, self.him = self.RengData.image.size
+                self.aspect_ratio = float(self.wim-1) / float(self.him-1)
+            
+            # Force UI image regeneration by resetting SCALE
+            self.SCALE = -1  # Force Plot_Data to regenerate UI_image
+            self.UI_image = None  # Clear old image
+            
+            self.menu_View_Refresh()
+        except Exception as e:
+            import traceback
+            traceback.print_exc()
+    
+    def Engrave_Selected_Objects(self):
+        """Raster engrave currently selected/visible objects."""
+        # Check if any objects are selected
+        if not hasattr(self, 'object_vis_vars'):
+            return
+        
+        visible_ids = [obj_id for obj_id, var in self.object_vis_vars.items() if var.get()]
+        if not visible_ids:
+            self.statusMessage.set("No objects selected for engraving")
+            self.statusbar.configure(bg='yellow')
+            return
+        
+        # Selected objects are already rendered in self.RengData via Refresh_With_Selected_Objects
+        # Just call the normal raster engrave function
+        self.Raster_Eng()
+    
+    def Cut_Selected_Objects(self):
+        """Extract contour from selected objects and vector cut."""
+        # Check if any objects are selected
+        if not hasattr(self, 'object_vis_vars'):
+            return
+        
+        visible_ids = [obj_id for obj_id, var in self.object_vis_vars.items() if var.get()]
+        if not visible_ids:
+            self.statusMessage.set("No objects selected for cutting")
+            self.statusbar.configure(bg='yellow')
+            return
+        
+        # Check if we have a raster image
+        if not hasattr(self.RengData, 'image') or self.RengData.image is None:
+            self.statusMessage.set("No raster image available")
+            self.statusbar.configure(bg='red')
+            return
+        
+        try:
+            import cv2
+            import numpy as np
+        except ImportError:
+            self.statusMessage.set("OpenCV not installed. Run: pip install opencv-python")
+            self.statusbar.configure(bg='red')
+            return
+        
+        self.statusMessage.set("Extracting contours...")
+        self.statusbar.configure(bg='yellow')
+        self.master.update()
+        
+        try:
+            # Convert PIL image to numpy array
+            img_array = np.array(self.RengData.image)
+            
+            # Convert to grayscale if needed
+            if len(img_array.shape) == 3:
+                gray = cv2.cvtColor(img_array, cv2.COLOR_RGB2GRAY)
+            else:
+                gray = img_array
+            
+            # Binary threshold - anything not white (255) becomes foreground
+            # Invert so white background = 0 (black), objects = 255 (white)
+            _, binary = cv2.threshold(gray, 250, 255, cv2.THRESH_BINARY_INV)
+            
+            # Find contours
+            contours, _ = cv2.findContours(binary, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+            
+            if not contours:
+                self.statusMessage.set("No contours found")
+                self.statusbar.configure(bg='yellow')
+                return
+            
+            # Convert contours to vector lines
+            # Image coordinates are in pixels at 1000 DPI
+            # Need to convert to inches (K40 Whisperer units)
+            dpi = 1000.0
+            scale = 1.0 / dpi  # pixels to inches
+            
+            cut_lines = []
+            for contour in contours:
+                # Simplify contour to reduce points
+                epsilon = 2.0  # approximation accuracy in pixels
+                approx = cv2.approxPolyDP(contour, epsilon, closed=True)
+                
+                # Convert contour points to line segments
+                points = approx.reshape(-1, 2)
+                for i in range(len(points)):
+                    x1, y1 = points[i]
+                    x2, y2 = points[(i + 1) % len(points)]
+                    
+                    # Convert to inches and add to cut lines
+                    # [x1, y1, x2, y2] in inches
+                    cut_lines.append([
+                        x1 * scale,
+                        y1 * scale,
+                        x2 * scale,
+                        y2 * scale
+                    ])
+            
+            if cut_lines:
+                # Add to VcutData
+                self.VcutData.make_ecoords(cut_lines, scale=1.0)  # Already scaled
+                
+                self.statusMessage.set(f"Extracted {len(contours)} contours ({len(cut_lines)} line segments)")
+                self.statusbar.configure(bg='white')
+                
+                # Refresh display to show contours
+                self.menu_View_Refresh()
+                
+                # Now call Vector_Cut to actually cut
+                self.Vector_Cut()
+            else:
+                self.statusMessage.set("No valid contours extracted")
+                self.statusbar.configure(bg='yellow')
+                
+        except Exception as e:
+            self.statusMessage.set(f"Contour extraction failed: {e}")
+            self.statusbar.configure(bg='red')
+            import traceback
+            traceback.print_exc()
+    
+    # Keep old Update_Layer_UI name for compatibility
+    def Update_Layer_UI(self):
+        """Redirect to Update_Object_UI."""
+        self.Update_Object_UI()
+
+    def Apply_Layer_Settings(self, event=None):
+        if not hasattr(self, 'svg_reader_instance'):
+            message_box("Error", "SVG Reader not initialized.")
+            return
+
+        # Update layer map first
+        for layer, var in self.layer_vars.items():
+            self.layer_map[layer] = var.get()
+
+        self.statusMessage.set("Tracing Composite Contour...")
+        self.master.update()
+        
+        try:
+            # Call svg_reader to trace
+            new_lines = self.svg_reader_instance.trace_composite_contour(self.layer_map)
+            
+            # Add new lines to vector data
+            # Format of new_lines should be compatible with self.lines
+            # But trace_composite_contour currently returns empty list in my stub.
+            # We need to implement the parsing there or here.
+            # For now, let's assume it returns a list of [x1,y1,x2,y2] segments.
+            
+            if new_lines:
+                # Add to VcutData
+                self.VcutData.ecoords.extend(new_lines) # Need to scale?
+                # Actually, better to append to self.all_vector_lines and rebuild
+                # But these are special lines.
+                
+                # Let's just append to VcutData for immediate feedback
+                # self.VcutData.make_ecoords appends? No, it overwrites.
+                # We should append to self.all_vector_lines with a special layer name "Contour_Cut"
+                # and then Rebuild_Vector_Data.
+                
+                for line in new_lines:
+                     # [x1, y1, x2, y2, rgb, path_id, layer]
+                     # Use Red for cut, ID='contour', Layer='Contour_Cut'
+                     self.all_vector_lines.append([line[0], line[1], line[2], line[3], 16711680, 'contour', 'Contour_Cut'])
+                
+                self.layer_map['Contour_Cut'] = 'Vector Cut'
+                self.Rebuild_Vector_Data()
+                
+                message_box("Success", "Contour Cut path generated.")
+            else:
+                message_box("Info", "No contour path generated (or not implemented yet).")
+                
+        except Exception as e:
+            message_box("Error", f"Contour Cut Failed: {e}")
+            
+        self.statusMessage.set("Ready")
+
+    def Rebuild_Vector_Data(self):
+        if not hasattr(self, 'all_vector_lines'):
+            return
+
+        self.VcutData.ecoords = []
+        self.VengData.ecoords = []
+        
+        cut_lines = []
+        eng_lines = []
+        
+        for line in self.all_vector_lines:
+            # line format: [x1, y1, x2, y2, rgb, path_id, layer_name]
+            if len(line) < 7:
+                continue 
+                
+            x1, y1, x2, y2, rgb, path_id, layer = line
+            
+            action = self.layer_map.get(layer, "Default")
+            
+            is_cut = False
+            is_engrave = False
+            
+            if action == "Vector Cut":
+                is_cut = True
+            elif action == "Vector Engrave":
+                is_engrave = True
+            elif action == "Default":
+                # Red=Cut, Blue=Engrave
+                r = (rgb >> 16) & 255
+                g = (rgb >> 8) & 255
+                b = rgb & 255
+                
+                delta = 10
+                if (r >= 255-delta) and (g <= delta) and (b <= delta):
+                    is_cut = True
+                elif (r <= delta) and (g <= delta) and (b >= 255-delta):
+                    is_engrave = True
+            
+            if is_cut:
+                cut_lines.append([x1, y1, x2, y2])
+            elif is_engrave:
+                eng_lines.append([x1, y1, x2, y2])
+                
+        self.VcutData.make_ecoords(cut_lines, scale=1/25.4)
+        self.VengData.make_ecoords(eng_lines, scale=1/25.4)
+        self.menu_View_Refresh()
+
+    def Rebuild_Raster_Data(self):
+        if not hasattr(self, 'svg_reader_instance'):
+            return
+            
+        self.statusMessage.set("Regenerating Raster Image...")
+        self.master.update()
+        
+        try:
+            self.svg_reader_instance.set_layer_visibility(self.layer_map)
+            self.svg_reader_instance.Make_PNG()
+            
+            self.RengData.set_image(self.svg_reader_instance.raster_PIL)
+            if (self.RengData.image != None):
+                self.wim, self.him = self.RengData.image.size
+                self.aspect_ratio =  float(self.wim-1) / float(self.him-1)
+                
+            self.menu_View_Refresh()
+            self.statusMessage.set("Raster Image Updated.")
+        except Exception as e:
+            message_box("Error", f"Failed to rebuild raster data: {e}")
 
     ################################################################################
     #                          Raster Settings Window                              #
@@ -5764,8 +6178,8 @@ root = Tk()
 app = Application(root)
 app.master.title(title_text)
 app.master.iconname("K40")
-app.master.minsize(800,560)
-app.master.geometry("800x560")
+app.master.minsize(1000,560)
+app.master.geometry("1100x700")
 try:
     try:
         import tkFont
