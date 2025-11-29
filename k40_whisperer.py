@@ -5025,8 +5025,8 @@ class Application(Frame):
         action_frame = Frame(self.Layer_Inner_Frame)
         action_frame.grid(row=btn_row, column=0, columnspan=2, pady=5, sticky="ew")
         
-        Button(action_frame, text="Engrave", command=self.Engrave_Selected_Objects).pack(side=TOP, pady=2, fill=X, padx=5)
-        Button(action_frame, text="Cut", command=self.Cut_Selected_Objects).pack(side=TOP, pady=2, fill=X, padx=5)
+        Button(action_frame, text="Engrave Selected", command=self.Engrave_Selected_Objects).pack(side=TOP, pady=2, fill=X, padx=5)
+        Button(action_frame, text="Cut Selected", command=self.Cut_Selected_Objects).pack(side=TOP, pady=2, fill=X, padx=5)
         
         # Update scroll region
         self.Layer_Inner_Frame.update_idletasks()
@@ -5155,6 +5155,9 @@ class Application(Frame):
         
         # Regenerate raster image with only visible objects
         try:
+            # IMPORTANT: Reset raster coordinates so make_raster_coords will regenerate them
+            self.RengData.reset_path()
+            
             self.svg_reader.Make_PNG_Selective(visible_ids)
             self.RengData.set_image(self.svg_reader.raster_PIL)
             
@@ -5183,8 +5186,11 @@ class Application(Frame):
             self.statusbar.configure(bg='yellow')
             return
         
-        # Selected objects are already rendered in self.RengData via Refresh_With_Selected_Objects
-        # Just call the normal raster engrave function
+        # Refresh rendering with selected objects BEFORE engraving
+        # This ensures Red/Blue objects are rendered to raster image
+        self.Refresh_With_Selected_Objects()
+        
+        # Call the normal raster engrave function
         self.Raster_Eng()
     
     def Cut_Selected_Objects(self):
@@ -5219,20 +5225,33 @@ class Application(Frame):
         
         try:
             # Convert PIL image to numpy array
-            img_array = np.array(self.RengData.image)
+            pil_image = self.RengData.image
             
-            # Convert to grayscale if needed
-            if len(img_array.shape) == 3:
-                gray = cv2.cvtColor(img_array, cv2.COLOR_RGB2GRAY)
+            # Handle Alpha Channel: Composite onto white background
+            if pil_image.mode == 'RGBA':
+                background = Image.new('RGB', pil_image.size, (255, 255, 255))
+                background.paste(pil_image, mask=pil_image.split()[3]) # 3 is the alpha channel
+                img_array = np.array(background)
+            elif pil_image.mode == 'LA':
+                background = Image.new('RGB', pil_image.size, (255, 255, 255))
+                background.paste(pil_image, mask=pil_image.split()[1])
+                img_array = np.array(background)
             else:
-                gray = img_array
+                img_array = np.array(pil_image.convert('RGB'))
+            
+            # Convert to grayscale
+            gray = cv2.cvtColor(img_array, cv2.COLOR_RGB2GRAY)
             
             # Binary threshold - anything not white (255) becomes foreground
             # Invert so white background = 0 (black), objects = 255 (white)
+            # Threshold 250 allows very light colors to still be detected as background,
+            # but Red (76) and Blue (29) will be well below 250 and detected as foreground.
             _, binary = cv2.threshold(gray, 250, 255, cv2.THRESH_BINARY_INV)
             
             # Find contours
-            contours, _ = cv2.findContours(binary, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+            # Use RETR_LIST to get ALL contours, including inner holes (e.g. inside of 'B')
+            # RETR_EXTERNAL only gets the outer boundary.
+            contours, _ = cv2.findContours(binary, cv2.RETR_LIST, cv2.CHAIN_APPROX_SIMPLE)
             
             if not contours:
                 self.statusMessage.set("No contours found")
@@ -5245,7 +5264,10 @@ class Application(Frame):
             dpi = 1000.0
             scale = 1.0 / dpi  # pixels to inches
             
-            cut_lines = []
+            # Get image height for Y-axis flipping
+            height_pixels = img_array.shape[0]
+            
+            contour_lines = []
             for contour in contours:
                 # Simplify contour to reduce points
                 epsilon = 2.0  # approximation accuracy in pixels
@@ -5257,20 +5279,51 @@ class Application(Frame):
                     x1, y1 = points[i]
                     x2, y2 = points[(i + 1) % len(points)]
                     
-                    # Convert to inches and add to cut lines
-                    # [x1, y1, x2, y2] in inches
-                    cut_lines.append([
+                    # Flip Y axis (User reported Y axis inverted)
+                    y1 = height_pixels - y1
+                    y2 = height_pixels - y2
+                    
+                    # Convert to inches and add to contour lines
+                    contour_lines.append([
                         x1 * scale,
                         y1 * scale,
                         x2 * scale,
                         y2 * scale
                     ])
             
-            if cut_lines:
+            # Collect existing visible vector cut lines
+            existing_cut_lines = []
+            if hasattr(self, 'svg_reader') and hasattr(self.svg_reader, 'lines'):
+                visible_obj_set = set(visible_ids)
+                for line in self.svg_reader.lines:
+                    # line format: [x1, y1, x2, y2, rgb, path_id, layer]
+                    if len(line) >= 7:
+                        path_id = line[5]
+                        if path_id in visible_obj_set:
+                            obj = next((o for o in self.svg_reader.svg_objects if o['id'] == path_id), None)
+                            # Include both 'cut' (Red) and 'engrave' (Blue) objects in the Cut operation
+                            # This allows users to force a cut on Blue lines if they select them and click Cut
+                            if obj and (obj['type'] == 'cut' or obj['type'] == 'engrave'):
+                                # Convert SVG units to inches (1/25.4)
+                                # make_ecoords expects raw units if scale is provided, 
+                                # but here we are mixing sources, so let's pre-scale everything to inches.
+                                svg_scale = 1.0 / 25.4
+                                existing_cut_lines.append([
+                                    line[0] * svg_scale,
+                                    line[1] * svg_scale,
+                                    line[2] * svg_scale,
+                                    line[3] * svg_scale
+                                ])
+
+            # Combine contour lines and existing vector lines
+            combined_lines = existing_cut_lines + contour_lines
+            
+            if combined_lines:
                 # Add to VcutData
-                self.VcutData.make_ecoords(cut_lines, scale=1.0)  # Already scaled
+                # Pass scale=1.0 because we already converted everything to inches
+                self.VcutData.make_ecoords(combined_lines, scale=1.0)
                 
-                self.statusMessage.set(f"Extracted {len(contours)} contours ({len(cut_lines)} line segments)")
+                self.statusMessage.set(f"Ready to Cut: {len(existing_cut_lines)} vector lines + {len(contour_lines)} contour segments")
                 self.statusbar.configure(bg='white')
                 
                 # Refresh display to show contours
@@ -5279,7 +5332,7 @@ class Application(Frame):
                 # Now call Vector_Cut to actually cut
                 self.Vector_Cut()
             else:
-                self.statusMessage.set("No valid contours extracted")
+                self.statusMessage.set("No valid cut paths found")
                 self.statusbar.configure(bg='yellow')
                 
         except Exception as e:

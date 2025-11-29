@@ -198,12 +198,14 @@ class SVG_READER(inkex.Effect):
         if (r >= 255-delta) and (g <= delta) and (b <= delta):
             k40_action = "cut"
             self.Cut_Type[path_id]=k40_action
-            (r,g,b) = (255,255,255)
+            # Keep original color for rendering
+            # (r,g,b) = (255,255,255)  # REMOVED: Don't convert to white
         # Check if the color is Blue (or close to it)
         elif (r <= delta) and (g <= delta) and (b >= 255-delta):
             k40_action = "engrave"
             self.Cut_Type[path_id]=k40_action
-            (r,g,b) = (255,255,255)
+            # Keep original color for rendering
+            # (r,g,b) = (255,255,255)  # REMOVED: Don't convert to white
         else:
             # For other colors (including Black), keep as raster type
             # but still process as vector path
