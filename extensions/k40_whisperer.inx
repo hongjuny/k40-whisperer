@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<inkscape-extension xmlns="http://www.inkscape.org/namespace/inkscape/extension">
+    <name>K40 Whisperer</name>
+    <id>org.k40whisperer.laser</id>
+    <dependency type="executable" location="inx">k40_extension.py</dependency>
+    <effect>
+        <object-type>all</object-type>
+        <effects-menu>
+            <submenu name="Laser"/>
+        </effects-menu>
+    </effect>
+    <script>
+        <command location="inx" interpreter="python">k40_extension.py</command>
+    </script>
+</inkscape-extension>

@@ -6287,15 +6287,212 @@ if LOAD_MSG != "":
 
 opts, args = None, None
 try:
-    opts, args = getopt.getopt(sys.argv[1:], "hpd",["help", "pi", "debug"])
+        ###################################################       
+        def SVG_pxpi_callback(varName, index, mode):
+            if self.svg_pxpi.get() == "custom":
+                try:
+                    pxpi=float(self.other.get())
+                except:
+                    pass
+            else:
+                pxpi=float(self.svg_pxpi.get())
+                width  = self.width_pixels/pxpi*25.4
+                height = self.height_pixels/pxpi*25.4
+                if self.fixed_size:
+                    Set_Value(other=pxpi)
+                else:
+                    Set_Value(other=pxpi,width=width*self.scale,height=height*self.scale)
+                
+        ###########################################################################
+                    
+        def Set_Value(other=None,width=None,height=None):
+            self.svg_pxpi.trace_vdelete("w",self.trace_id_svg_pxpi)
+            self.other.trace_vdelete("w",self.trace_id_pxpi)
+            self.svg_width.trace_vdelete("w",self.trace_id_width)
+            self.svg_height.trace_vdelete("w",self.trace_id_height)
+            self.update_idletasks()
+            
+            if other != None:
+                self.other.set("%f" %(other))
+            if width != None:
+                self.svg_width.set("%f" %(width))
+            if height != None:
+                self.svg_height.set("%f" %(height))
+            
+            self.trace_id_svg_pxpi = self.svg_pxpi.trace_variable("w", SVG_pxpi_callback)
+            self.trace_id_pxpi     = self.other.trace_variable("w", Entry_custom_Callback)
+            self.trace_id_width   = self.svg_width.trace_variable("w", Entry_Width_Callback)
+            self.trace_id_height  = self.svg_height.trace_variable("w", Entry_Height_Callback)
+            self.update_idletasks()
+            
+        ###########################################################################
+        t0="This dialog opens if the SVG file you are opening\n"
+        t1="does not contain enough information to determine\n"
+        t2="the intended physical size of the design.\n"
+        t3="Select an SVG Import Scale:\n"
+        Title_Text0 = Label(master, text=t0+t1+t2, anchor=W)
+        Title_Text1 = Label(master, text=t3, anchor=W)
+        
+        Radio_SVG_pxpi_96   = Radiobutton(master,text=" 96 units/in", value="96")
+        Label_SVG_pxpi_96   = Label(master,text="(File saved with Inkscape v0.92 or newer)", anchor=W)
+        
+        Radio_SVG_pxpi_90   = Radiobutton(master,text=" 90 units/in", value="90")
+        Label_SVG_pxpi_90   = Label(master,text="(File saved with Inkscape v0.91 or older)", anchor=W)
+        
+        Radio_SVG_pxpi_72   = Radiobutton(master,text=" 72 units/in", value="72")
+        Label_SVG_pxpi_72   = Label(master,text="(File saved with Adobe Illustrator)", anchor=W)
+
+        Radio_Res_Custom = Radiobutton(master,text=" Custom:", value="custom")
+        Bottom_row       = Label(master, text=" ")
+        
+
+        Entry_Custom_pxpi   = Entry(master,width="10")
+        Entry_Custom_pxpi.configure(textvariable=self.other)
+        Label_pxpi_units =  Label(master,text="units/in", anchor=W)
+        self.trace_id_pxpi = self.other.trace_variable("w", Entry_custom_Callback)
+
+        Label_Width =  Label(master,text="Width", anchor=W)
+        Entry_Custom_Width   = Entry(master,width="10")
+        Entry_Custom_Width.configure(textvariable=self.svg_width)
+        Label_Width_units =  Label(master,textvariable=self.svg_units, anchor=W)
+        self.trace_id_width = self.svg_width.trace_variable("w", Entry_Width_Callback)
+
+        Label_Height =  Label(master,text="Height", anchor=W)
+        Entry_Custom_Height   = Entry(master,width="10")
+        Entry_Custom_Height.configure(textvariable=self.svg_height)
+        Label_Height_units =  Label(master,textvariable=self.svg_units, anchor=W)
+        self.trace_id_height = self.svg_height.trace_variable("w", Entry_Height_Callback)
+
+        if self.fixed_size == True:
+             Entry_Custom_Width.configure(state="disabled")
+             Entry_Custom_Height.configure(state="disabled")
+        ###########################################################################
+        rn=0
+        Title_Text0.grid(row=rn,column=0,columnspan=5, sticky=W)
+        
+        rn=rn+1
+        Title_Text1.grid(row=rn,column=0,columnspan=5, sticky=W)
+
+        rn=rn+1
+        Radio_SVG_pxpi_96.grid(    row=rn, sticky=W)
+        Label_SVG_pxpi_96.grid(    row=rn, column=1,columnspan=50, sticky=W)
+
+        rn=rn+1
+        Radio_SVG_pxpi_90.grid(    row=rn, sticky=W)
+        Label_SVG_pxpi_90.grid(    row=rn, column=1,columnspan=50, sticky=W)
+        
+        rn=rn+1
+        Radio_SVG_pxpi_72.grid(    row=rn, column=0, sticky=W)
+        Label_SVG_pxpi_72.grid(    row=rn, column=1,columnspan=50, sticky=W)
+        
+        rn=rn+1
+        Radio_Res_Custom.grid(    row=rn, column=0, sticky=W)
+        Entry_Custom_pxpi.grid(    row=rn, column=1, sticky=E)
+        Label_pxpi_units.grid(     row=rn, column=2, sticky=W)
+        
+        rn=rn+1
+        Label_Width.grid(         row=rn, column=0, sticky=E)
+        Entry_Custom_Width.grid(  row=rn, column=1, sticky=E)
+        Label_Width_units.grid(   row=rn, column=2, sticky=W)
+
+        rn=rn+1
+        Label_Height.grid(        row=rn, column=0, sticky=E)
+        Entry_Custom_Height.grid( row=rn, column=1, sticky=E)
+        Label_Height_units.grid(  row=rn, column=2, sticky=W)
+
+        rn=rn+1
+        Bottom_row.grid(row=rn,columnspan=50)
+
+        Radio_SVG_pxpi_96.configure  (variable=self.svg_pxpi)
+        Radio_SVG_pxpi_90.configure  (variable=self.svg_pxpi)
+        Radio_SVG_pxpi_72.configure  (variable=self.svg_pxpi)
+        Radio_Res_Custom.configure  (variable=self.svg_pxpi)
+        self.trace_id_svg_pxpi = self.svg_pxpi.trace_variable("w", SVG_pxpi_callback)
+        ###########################################################################
+    
+    def apply(self):
+        width  = float(self.svg_width.get())/self.scale
+        height = float(self.svg_height.get())/self.scale
+        pxpi    = float(self.other.get())
+        viewbox = [self.minx_pixels, self.miny_pixels, width/25.4*pxpi, height/25.4*pxpi]
+        self.result = pxpi,viewbox
+        return 
+        
+################################################################################
+#                          Startup Application                                 #
+################################################################################
+    
+root = Tk()
+app = Application(root)
+app.master.title(title_text)
+app.master.iconname("K40")
+app.master.minsize(1000,560)
+app.master.geometry("1100x700")
+try:
+    try:
+        import tkFont
+        default_font = tkFont.nametofont("systemSystemFont")
+    except:
+        import tkinter.font
+        default_font = tkinter.font.nametofont("systemSystemFont")
+
+    default_font.configure(size=9)
+    default_font.configure(family='arial')
+    #print(default_font.cget("size"))
+    #print(default_font.cget("family"))
+except:
+    debug_message("Font Set Failed.")
+
+################################## Set Icon  ########################################
+Icon_Set=False
+
+try:
+    #debug_message("Icon set %s" %(sys.argv[0]))
+    root.iconbitmap(default="emblem")
+    #debug_message("Icon set worked %s" %(sys.argv[0])
+    Icon_Set=True
+except:
+    debug_message(traceback.format_exc())
+    Icon_Set=False
+        
+if not Icon_Set:
+    try:
+        scorch_ico_B64=b'R0lGODlhEAAQAIYAAA\
+        AAABAQEBYWFhcXFxsbGyUlJSYmJikpKSwsLC4uLi8vLzExMTMzMzc3Nzg4ODk5OTs7Oz4+PkJCQkRERE\
+        VFRUtLS0xMTE5OTlNTU1dXV1xcXGBgYGVlZWhoaGtra3FxcXR0dHh4eICAgISEhI+Pj5mZmZ2dnaKioq\
+        Ojo62tra6urrS0tLi4uLm5ub29vcLCwsbGxsjIyMzMzM/Pz9PT09XV1dbW1tjY2Nzc3OHh4eLi4uXl5e\
+        fn5+jo6Ovr6+/v7/Hx8fLy8vT09PX19fn5+fv7+/z8/P7+/v///wAAAAAAAAAAAAAAAAAAAAAAAAAAAA\
+        AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\
+        AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\
+        AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACH5BAEKAEkALAAAAAAQABAAQAj/AJMIFBhBQYAACRIkWbgwAA\
+        4kEFEECACAxBAkGH8ESEKgBZIiAIQECBAjAA8kNwIkScKgQhAkRggAIJACCZIaJxgk2clgAY4OAAoEAO\
+        ABCIIDSZIwkIHEBw0YFAAA6IGDCBIkLAhMyICka9cAKZCIRTLEBIMkaA0MSNGjSBEVIgpESEK3LgMCI1\
+        aAWCFDA4EDSQInwaDACBEAImLwCAFARw4HFJJcgGADyZEAL3YQcMGBBpIjHx4EeIGkRoMFJgakWADABx\
+        IkPwIgcIGkdm0AMJDo1g3jQBIBRZAINyKAwxEkyHEUSMIcwYYbEgwYmQGgyI8SD5Jo327hgIIAAQ5cBs\
+        CQpHySgAA7'
+        icon_im =PhotoImage(data=scorch_ico_B64, format='gif')
+        root.call('wm', 'iconphoto', root._w, '-default', icon_im)
+    except:
+        pass
+#####################################################################################
+
+
+if LOAD_MSG != "":
+    message_box("K40 Whisperer",LOAD_MSG)
+
+opts, args = None, None
+try:
+    #opts, args = getopt.getopt(sys.argv[1:], "hpd",["help", "pi", "debug", "load-image="])
+    opts, args = getopt.getopt(sys.argv[1:], "hpd",["help", "pi", "debug", "load-image="])
 except:
     print('Unable interpret command line options')
     sys.exit()
 
+load_image_path = None
 for option, value in opts:
     if option in ('-h','--help'):
         print(' ')
-        print('Usage: python k40_whisperer.py [-h -p]')
+        print('Usage: python k40_whisperer.py [-h -p --load-image]')
         print('-h    : print this help (also --help)')
         print('-p    : Small screen option (for small raspberry pi display) (also --pi)')
         sys.exit()
@@ -6305,9 +6502,21 @@ for option, value in opts:
         app.master.geometry("480x320")
     elif option in ('-d','--debug'):
         DEBUG=True
+    elif option == '--load-image':
+        load_image_path = value
 
 if DEBUG:
     import inspect
-debug_message("Debuging is turned on.")
-    
+    debug_message("Debuging is turned on.")
+
+# Auto-load image if specified via CLI
+if load_image_path is not None:
+    if os.path.isfile(load_image_path):
+        app.Open_Image(load_image_path)
+        app.statusMessage.set("Image loaded from Inkscape Extension")
+        app.statusbar.configure(bg='white')
+    else:
+        app.statusMessage.set("Image file not found: " + load_image_path)
+        app.statusbar.configure(bg='red')
+
 root.mainloop()
